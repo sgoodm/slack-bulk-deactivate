@@ -103,6 +103,9 @@ def process(slack: Slack, email: str, me: str, apply: bool) -> tuple[str, str]:
     r = slack.scim_deactivate(uid)
     if r.status_code in (200, 204):
         return "deactivated", label
+    if "plus_teams_only" in r.text:
+        sys.exit("\nStopped: Slack's SCIM API needs a Business+ or Enterprise Grid plan, and this "
+                 "workspace's plan doesn't include it. Nothing after this row was attempted.")
     detail = r.text[:200].replace("\n", " ")
     return "error", f"{label}; SCIM HTTP {r.status_code}: {detail}"
 
