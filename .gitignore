@@ -1,13 +1,20 @@
-# Member exports, rosters and results contain people's names and emails:
-# keep them out of the repository.
-input/*
-output/*
-!input/.gitkeep
-!output/.gitkeep
+# Member exports, rosters, exception lists and results name real people:
+# keep them out of the repository. The only CSVs committed are the made-up
+# test fixtures.
+input/
+output/
+*.csv
+*.xlsx
+!tests/*.csv
+exceptions.txt
+
+# Your settings
+slack-bulk-deactivate.toml
+config.toml
 
 __pycache__/
 .venv/
+.pytest_cache/
+.ruff_cache/
+dist/
 .env
-
-# Your settings: workspace name and paths
-config.toml

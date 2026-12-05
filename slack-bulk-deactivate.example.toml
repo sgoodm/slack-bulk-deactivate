@@ -1,0 +1,25 @@
+# Copy to slack-bulk-deactivate.toml in the folder you run from, or to the
+# per-user config file shown by `slack-bulk-deactivate --help`, and fill in.
+# Every setting is optional, and the matching command-line option overrides it.
+
+# Your workspace: the part before .slack.com
+workspace = "yourworkspace"
+
+# chrome (default), firefox or chromium
+browser = "chrome"
+
+# Only if the Manage members page isn't https://<workspace>.slack.com/admin
+# (Enterprise Grid, for example): copy the address from your browser
+# admin_url = "https://..."
+
+# Name of the email column in your CSV (default: email)
+# column = "email"
+
+# Where results and lists are written (default: the current folder)
+# out_dir = "output"
+
+# For `compare`: emails to always leave off the list, one per line
+# exceptions = "exceptions.txt"
+
+# Browser profile folder (default: a per-user data folder for this tool)
+# profile_dir = "~/slack-admin-profile"

@@ -1,12 +1,9 @@
 """List active Slack members who don't appear in a roster of people who should.
 
-Compares Slack's member export (Admin > Manage members > Export full member list)
-with any roster CSV: an HR or management-hierarchy report, a staff list, a
-class roster. Writes the active members with no match, ready to review and
-then feed to deactivate_in_browser.py.
-
-    uv run build_list.py input/slack-members.csv input/roster.csv
-    uv run build_list.py input/slack-members.csv input/roster.csv --name-column "Full Name" -v
+Compares Slack's member export (Admin > Manage members > Export full member
+list) with any roster CSV: an HR or management-hierarchy report, a staff
+list, a class roster. Writes the active members with no match, ready to
+review and then pass to the deactivate command.
 
 A member counts as matched when any of these hold:
   - their email is in one of the roster's email columns
@@ -31,12 +28,35 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
 SLACK_COLUMNS = ["username", "email", "status", "fullname", "displayname"]
-NAME_HEADERS = {"name", "full name", "fullname", "worker", "employee", "employee name",
-                "preferred name", "legal name"}
+NAME_HEADERS = {"name", "full name", "fullname", "worker", "employee", "employee name", "preferred name", "legal name"}
 NEVER_LIST = {"Deactivated", "Bot"}
 ADMIN_STATUSES = {"Admin", "Owner", "Primary Owner"}
+
+CONFIG_DEFAULTS = {"exceptions": None, "out_dir": "."}
+
+
+def add_arguments(p: argparse.ArgumentParser) -> None:
+    p.add_argument("members", type=Path, help="Slack member export CSV")
+    p.add_argument("roster", type=Path, help="roster CSV of people who should keep access")
+    p.add_argument(
+        "--name-column",
+        action="append",
+        help="roster column holding names (repeatable; default: guessed from headers "
+        "such as Name, Full Name, Worker, and any '... Manager Name')",
+    )
+    p.add_argument(
+        "--email-column",
+        action="append",
+        help="roster column holding emails (repeatable; default: any header with 'email')",
+    )
+    p.add_argument("--exceptions", type=Path, help="file of emails to leave off, one per line, # for comments")
+    p.add_argument("--include-admins", action="store_true", help="also list admins and owners")
+    p.add_argument(
+        "-o", "--output", type=Path, help="where to write the list (default: not-in-roster.csv in the output folder)"
+    )
+    p.add_argument("--out-dir", type=Path, help="output folder (default: current folder)")
+    p.add_argument("-v", "--verbose", action="store_true", help="print every member and why they matched")
 
 
 def tokens(s: str) -> list[str]:
@@ -76,12 +96,13 @@ def load_roster(path: Path, name_cols, email_cols):
     with path.open(newline="", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         header = reader.fieldnames or []
-        name_cols = find_columns(header, name_cols,
-                                 lambda h: h in NAME_HEADERS or "manager name" in h)
+        name_cols = find_columns(header, name_cols, lambda h: h in NAME_HEADERS or "manager name" in h)
         email_cols = find_columns(header, email_cols, lambda h: "email" in h)
         if not name_cols and not email_cols:
-            sys.exit("Couldn't tell which roster columns hold names or emails; "
-                     f"pass --name-column / --email-column. Columns are: {header}")
+            sys.exit(
+                "Couldn't tell which roster columns hold names or emails; "
+                f"pass --name-column / --email-column. Columns are: {header}"
+            )
         names, emails = {}, set()
         for row in reader:
             for c in name_cols:
@@ -95,8 +116,10 @@ def load_roster(path: Path, name_cols, email_cols):
 
 
 def load_exceptions(path: Path | None) -> set[str]:
-    if not path or not path.exists():
+    if path is None:
         return set()
+    if not path.exists():
+        sys.exit(f"Exceptions file {path} not found.")
     out = set()
     for line in path.read_text().splitlines():
         line = line.split("#", 1)[0].strip().lower()
@@ -127,27 +150,12 @@ def match(member: dict, names: dict, emails: set) -> str | None:
     return None
 
 
-def main() -> None:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("members", type=Path, help="Slack member export CSV")
-    p.add_argument("roster", type=Path, help="roster CSV of people who should keep access")
-    p.add_argument("--name-column", action="append",
-                   help="roster column holding names (repeatable; default: guessed from headers "
-                        "such as Name, Full Name, Worker, and any '... Manager Name')")
-    p.add_argument("--email-column", action="append",
-                   help="roster column holding emails (repeatable; default: any header with 'email')")
-    p.add_argument("--exceptions", type=Path, default=ROOT / "input" / "exceptions.txt",
-                   help="emails to leave off, one per line, # for comments "
-                        "(default: input/exceptions.txt, if it exists)")
-    p.add_argument("--include-admins", action="store_true", help="also list admins and owners")
-    p.add_argument("-o", "--output", type=Path, default=ROOT / "output" / "not-in-roster.csv",
-                   help="where to write the list (default: output/not-in-roster.csv)")
-    p.add_argument("-v", "--verbose", action="store_true", help="print every member and why they matched")
-    args = p.parse_args()
-
+def run(args) -> None:
     names, emails, name_cols, email_cols = load_roster(args.roster, args.name_column, args.email_column)
-    print(f"Roster: {len(names)} names from {name_cols or 'no columns'}, "
-          f"{len(emails)} emails from {email_cols or 'no columns'}")
+    print(
+        f"Roster: {len(names)} names from {name_cols or 'no columns'}, "
+        f"{len(emails)} emails from {email_cols or 'no columns'}"
+    )
     exceptions = load_exceptions(args.exceptions)
 
     with args.members.open(newline="", encoding="utf-8-sig") as f:
@@ -176,8 +184,9 @@ def main() -> None:
         if args.verbose:
             print(f"  {m['status']:<22}{m['email']:<38}{m['fullname']:<28} {why or 'NOT IN ROSTER'}")
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open("w", newline="") as f:
+    output = args.output or args.out_dir / "not-in-roster.csv"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["email", "username", "fullname", "displayname", "slack_status", "guest_expiration"])
         for m in listed:
@@ -185,10 +194,8 @@ def main() -> None:
             exp = "" if exp in ("", "0") else datetime.fromtimestamp(int(exp)).date().isoformat()
             w.writerow([m["email"], m["username"], m["fullname"], m["displayname"], m["status"], exp])
 
-    print(f"Active members: {len(active)}; in roster: {counts['matched']}; "
-          f"exceptions: {counts['exception']}; admins/owners left off: {counts['admin/owner']}")
-    print(f"Not in roster: {len(listed)} -> {args.output}")
-
-
-if __name__ == "__main__":
-    main()
+    print(
+        f"Active members: {len(active)}; in roster: {counts['matched']}; "
+        f"exceptions: {counts['exception']}; admins/owners left off: {counts['admin/owner']}"
+    )
+    print(f"Not in roster: {len(listed)} -> {output}")

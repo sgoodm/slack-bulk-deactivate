@@ -1,11 +1,48 @@
 [project]
 name = "slack-bulk-deactivate"
 version = "0.1.0"
-description = "Bulk-deactivate Slack members from a CSV by driving the admin page in your browser"
+description = "Bulk-deactivate Slack members from a CSV by driving the admin page in your browser, for plans without SCIM"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "sgoodm" }]
 requires-python = ">=3.11"
-dependencies = ["playwright>=1.45"]
+dependencies = [
+    "playwright>=1.45",
+    "platformdirs>=4",
+]
+keywords = ["slack", "slack-admin", "deactivate", "offboarding", "playwright"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: System Administrators",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Communications :: Chat",
+    "Topic :: System :: Systems Administration",
+]
 
-[tool.uv]
-package = false
+[project.urls]
+Homepage = "https://github.com/sgoodm/slack-bulk-deactivate"
+Issues = "https://github.com/sgoodm/slack-bulk-deactivate/issues"
+
+[project.scripts]
+slack-bulk-deactivate = "slack_bulk_deactivate.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "I"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
