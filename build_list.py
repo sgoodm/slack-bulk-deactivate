@@ -1,6 +1,6 @@
 """List active Slack members who don't appear in a roster of people who should.
 
-Compares Slack's member export (Admin > Manage members > Export member list)
+Compares Slack's member export (Admin > Manage members > Export full member list)
 with any roster CSV: an HR or management-hierarchy report, a staff list, a
 class roster. Writes the active members with no match, ready to review and
 then feed to deactivate_in_browser.py.
