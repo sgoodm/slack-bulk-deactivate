@@ -9,16 +9,6 @@ Slack only lets you deactivate members through its API ([SCIM](https://api.slack
 
 > **Unofficial.** This project isn't affiliated with or endorsed by Slack. It works by reading and clicking Slack's admin page, which Slack can change at any time, so it may stop working until it's updated. Use it at your own risk, and always start with a dry run.
 
-## What's here
-
-| File | What it does |
-|---|---|
-| `deactivate_in_browser.py` | Reads emails from a CSV and deactivates each one on the **Manage members** admin page: it filters to the email, checks that exactly one row matches, opens the row's Actions menu, chooses **Deactivate account** and confirms. |
-| `build_list.py` | Optional. Compares Slack's member export with a roster of people who *should* keep access (an HR report, staff list or class roster) and writes the active members who aren't on it. |
-| `config.example.toml` | Optional settings (workspace, browser, …) so you don't have to type them each time. |
-| `tests/` | A mock Manage members page and sample CSV, for testing changes without a real workspace. |
-| `input/`, `output/` | Put your exports and lists in `input/`; results land in `output/`. Both are git-ignored because they contain people's names and emails. |
-
 ## Before you start
 
 - You must be a **Workspace Admin or Owner**. Admins can't deactivate owners, and the tool skips owners anyway.
@@ -28,34 +18,34 @@ Slack only lets you deactivate members through its API ([SCIM](https://api.slack
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/), which also installs the right Python for you.
+It needs Python 3.11 or newer. The easiest way is with [uv](https://docs.astral.sh/uv/getting-started/installation/) or [pipx](https://pipx.pypa.io/), which install it as a command in its own environment:
 
 ```bash
-git clone https://github.com/sgoodm/slack-bulk-deactivate.git
-cd slack-bulk-deactivate
-uv sync
+uv tool install slack-bulk-deactivate      # or: pipx install slack-bulk-deactivate
 ```
+
+`pip install slack-bulk-deactivate` into a virtual environment works too. In that case, run it as `python -m slack_bulk_deactivate` if the command isn't on your PATH.
 
 Then set up the browser you'll use. You only need one:
 
-- **Chrome:** nothing to install if Google Chrome is already on your computer.
-- **Firefox:** run `uv run playwright install firefox`. This downloads a copy of Firefox that the tool can control. It does not use or change the Firefox you browse with.
-- **Chromium** (Chrome's open-source base, if you don't have Chrome): run `uv run playwright install chromium`.
+- **Chrome:** nothing to install if Google Chrome is already on your computer. This is the default.
+- **Firefox:** run `slack-bulk-deactivate install-browser firefox`. This downloads a copy of Firefox that the tool can control. It does not use or change the Firefox you browse with.
+- **Chromium** (Chrome's open-source base, if you don't have Chrome): run `slack-bulk-deactivate install-browser chromium`.
 
 ### Optional: save your settings
 
-Copy `config.example.toml` to `config.toml` and set your workspace and browser:
+Put the options you'd otherwise type every time in a TOML file. Use `slack-bulk-deactivate.toml` in the folder you run from, or the per-user config file named in `slack-bulk-deactivate --help`, for example `~/.config/slack-bulk-deactivate/config.toml` on Linux:
 
 ```toml
 workspace = "yourworkspace"
 browser = "firefox"
 ```
 
-Then you can leave `-w` and `--browser` off every command below. Options you do type override the file. `config.toml` is git-ignored. Use `--config path/to/file.toml` to keep several, one per workspace for example.
+[`slack-bulk-deactivate.example.toml`](slack-bulk-deactivate.example.toml) lists every setting. Options you do type override the file, and `--config path/to/file.toml` picks a different file, such as one per workspace.
 
 ## 1. Make the list of people to deactivate
 
-You need a CSV with an `email` column, one person per row. Other columns are ignored. Save it in `input/`, e.g. `input/users.csv`:
+You need a CSV with an `email` column, one person per row. Other columns are ignored:
 
 ```csv
 email
@@ -63,41 +53,40 @@ former.staff@example.org
 old.contractor@example.com
 ```
 
-Or let `build_list.py` find the people for you:
+Or let the `compare` command find the people for you:
 
-1. In Slack, go to **Admin → Manage members → Export full member list** ([Slack help: Download a list of members](https://slack.com/help/articles/4405848563603)). Save the CSV to `input/`.
-2. Save your roster CSV to `input/`. Any CSV with a name column (`Name`, `Full Name`, `Worker`, …) or an email column works. Name the columns yourself with `--name-column` or `--email-column` if they aren't guessed correctly.
-3. Run it:
+1. In Slack, go to **Admin → Manage members → Export full member list** ([Slack help: Download a list of members](https://slack.com/help/articles/4405848563603)).
+2. Get a roster CSV of the people who *should* keep access, such as an HR report, staff list or class roster. Any CSV with a name column (`Name`, `Full Name`, `Worker`, …) or an email column works. Name the columns yourself with `--name-column` or `--email-column` if they aren't guessed correctly.
+3. Run:
 
    ```bash
-   uv run build_list.py input/slack-members.csv input/roster.csv -v
+   slack-bulk-deactivate compare slack-members.csv roster.csv -v
    ```
 
-   It writes `output/not-in-roster.csv`: active members who aren't deactivated, bots, admins or owners, and who don't match anyone on the roster. A member matches by email, by name, or by an email username built from first initial + surname.
-4. **Review that file.** Name matching is a heuristic. People who should keep access but aren't on the roster (collaborators, faculty, new hires) will show up. To leave someone off, add their email to `input/exceptions.txt`, one per line, with `#` for comments, and run the command again.
-5. Copy the reviewed file to `input/users.csv` (or point the next step at it).
+   It writes `not-in-roster.csv`: active members who aren't deactivated, bots, admins or owners, and who don't match anyone on the roster. A member matches by email, by name, or by an email username built from first initial + surname.
+4. **Review that file.** Name matching is a heuristic. People who should keep access but aren't on the roster (collaborators, faculty, new hires) will show up. To leave someone off, put their email in a text file, one per line with `#` for comments. Pass it with `--exceptions exceptions.txt`, or set `exceptions = "exceptions.txt"` in your settings, and run the command again.
 
 ## 2. Dry run
 
-This opens a browser window, finds every person and **changes nothing**. Use your workspace's name, the part before `.slack.com`.
+This opens a browser window, finds every person and **changes nothing**. Use your workspace's name, the part before `.slack.com`. You can leave `-w` and `--browser` off if they're in your settings.
 
 **Chrome**
 
 ```bash
-uv run deactivate_in_browser.py input/users.csv -w yourworkspace
+slack-bulk-deactivate deactivate not-in-roster.csv -w yourworkspace
 ```
 
 **Firefox**
 
 ```bash
-uv run deactivate_in_browser.py input/users.csv -w yourworkspace --browser firefox
+slack-bulk-deactivate deactivate not-in-roster.csv -w yourworkspace --browser firefox
 ```
 
-The first time, the window opens on Slack's sign-in page. Sign in as usual (SSO and two-factor work) and wait for **Manage members** to load, then go back to the terminal and press Enter. The browser keeps its own profile in `~/.local/share/slack-bulk-deactivate/<browser>`, so later runs start already signed in. It never touches your everyday browser profile.
+The first time, the window opens on Slack's sign-in page. Sign in as usual (SSO and two-factor work) and wait for **Manage members** to load, then go back to the terminal and press Enter. The browser keeps its own profile in a per-user data folder (`~/.local/share/slack-bulk-deactivate/<browser>` on Linux), so later runs start already signed in. It never touches your everyday browser profile.
 
 In the browser window, leave the members page alone while the tool runs, and clear any filters you set there.
 
-The terminal shows what would happen to each person, and the results are also saved as a CSV in `output/`:
+The terminal shows what would happen to each person, and the results are also saved as a CSV in the current folder:
 
 ```
   would_deactivate     former.staff@example.org  U0123ABCD Pat Example (Member, Active)
@@ -110,18 +99,18 @@ The terminal shows what would happen to each person, and the results are also sa
 Start with a couple of people, confirming each dialog yourself:
 
 ```bash
-uv run deactivate_in_browser.py input/users.csv -w yourworkspace --apply --confirm-each --limit 2
+slack-bulk-deactivate deactivate not-in-roster.csv -w yourworkspace --apply --confirm-each --limit 2
 ```
 
 Check them on the admin page, then do the rest. The tool asks you to type `yes` once before it starts:
 
 ```bash
-uv run deactivate_in_browser.py input/users.csv -w yourworkspace --apply
+slack-bulk-deactivate deactivate not-in-roster.csv -w yourworkspace --apply
 ```
 
 Add `--browser firefox` to either command to use Firefox. A rerun is safe: anyone already deactivated is reported as such (or as `not_found`) and left alone.
 
-### Options
+### Options for `deactivate`
 
 | Option | Meaning |
 |---|---|
@@ -135,8 +124,10 @@ Add `--browser firefox` to either command to use Firefox. A rerun is safe: anyon
 | `--admin-url URL` | Full URL of the Manage members page, if it isn't `https://<workspace>.slack.com/admin` (for example on Enterprise Grid). |
 | `--profile-dir DIR` | Use a different browser profile folder. |
 | `--cdp-port PORT` | Attach to a Chrome you started yourself instead of opening one (see below). |
-| `--out-dir DIR` | Where results CSVs go (default `output/`). |
-| `--config FILE` | Settings file (default `config.toml`, if it exists). |
+| `--out-dir DIR` | Where the results CSV goes (default: the current folder). |
+| `--config FILE` | Settings file to use. |
+
+`slack-bulk-deactivate <command> --help` lists every option, including those for `compare`.
 
 ### Using a Chrome window you started yourself
 
@@ -154,14 +145,14 @@ google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.config/chrome
 Then add `--cdp-port 9222` instead of `-w`:
 
 ```bash
-uv run deactivate_in_browser.py input/users.csv --cdp-port 9222
+slack-bulk-deactivate deactivate not-in-roster.csv --cdp-port 9222
 ```
 
 Firefox has no equivalent mode, so use the default approach above with `--browser firefox`.
 
 ## Results
 
-Each run writes `output/<input name>-results-<date-time>.csv` with one row per address:
+Each run writes `<input name>-results-<date-time>.csv` with one row per address:
 
 | Status | Meaning |
 |---|---|
@@ -175,25 +166,41 @@ Each run writes `output/<input name>-results-<date-time>.csv` with one row per a
 
 ## Troubleshooting
 
-- **"The admin tab isn't showing Manage members"** or it keeps asking you to sign in: make sure the window shows the members table, not a sign-in page or another admin section. On Enterprise Grid, pass the exact members-page URL with `--admin-url`.
-- **"Couldn't start chrome"**: Google Chrome isn't installed where Playwright looks. Use `--browser chromium` after `uv run playwright install chromium`, or use Firefox.
-- **It stops with "expected one Actions button…", "no confirmation dialog appeared…" or similar**: Slack's admin page has probably changed. Nothing after that person was attempted. The page details the tool relies on are near the top of `deactivate_in_browser.py` (`SEARCH`, `ROW`, `CELL`, `ACTIONS`, `DEACTIVATE_ITEM`). Issues and fixes are welcome; see [Testing changes without Slack](#testing-changes-without-slack).
+- **"…isn't showing Manage members"** or it keeps asking you to sign in: make sure the window shows the members table, not a sign-in page or another admin section. On Enterprise Grid, pass the exact members-page URL with `--admin-url`.
+- **"Couldn't start chrome"**: Google Chrome isn't installed where Playwright looks. Use Firefox, or `--browser chromium` after `slack-bulk-deactivate install-browser chromium`.
+- **It stops with "expected one Actions button…", "no confirmation dialog appeared…" or similar**: Slack's admin page has probably changed. Nothing after that person was attempted. The page details the tool relies on are near the top of [`browser.py`](src/slack_bulk_deactivate/browser.py) (`SEARCH`, `ROW`, `CELL`, `ACTIONS`, `DEACTIVATE_ITEM`). Issues and fixes are welcome; see [Development](#development).
 - **A person shows as `not_found` but is active**: their Slack email differs from the one in your CSV (an alias, for example). Look them up on the admin page.
-
-## Testing changes without Slack
-
-`tests/mock-admin.html` is a stand-in for the Manage members page. It has the same page details the script looks for, plus an owner, a duplicate email and a slow confirmation, and it holds made-up members with `example.com` addresses. Point the script at it to try a change safely:
-
-```bash
-uv run deactivate_in_browser.py tests/users.csv --admin-url "file://$PWD/tests/mock-admin.html"
-uv run deactivate_in_browser.py tests/users.csv --admin-url "file://$PWD/tests/mock-admin.html" --apply --browser firefox
-```
-
-On Windows, use a URL like `file:///C:/path/to/slack-bulk-deactivate/tests/mock-admin.html`. Each run starts with the page reset. If Slack's real page changes, update the mock to match it as well as the selectors in the script.
 
 ## Privacy
 
-Member exports, rosters and results name real people. Keep them in `input/` and `output/`, which git ignores, and don't commit them anywhere else. `config.toml` is ignored too.
+Member exports, rosters and results name real people. Keep them out of version control and delete them when you're done. In a clone of this repository, `.gitignore` already excludes CSV and spreadsheet files (except the made-up test fixtures), `exceptions.txt`, your settings file, and `input/` and `output/` folders if you like to work in them.
+
+## Development
+
+```bash
+git clone https://github.com/sgoodm/slack-bulk-deactivate.git
+cd slack-bulk-deactivate
+uv sync                                   # installs the package and dev tools
+uv run slack-bulk-deactivate --help       # or: uv run python -m slack_bulk_deactivate --help
+uv run slack-bulk-deactivate install-browser chromium   # and/or firefox, for the tests
+uv run pytest
+uv run ruff check . && uv run ruff format --check .
+```
+
+`tests/mock-admin.html` is a stand-in for the Manage members page. It has the same page details the tool looks for, plus an owner, a duplicate email and a slow confirmation, and it holds made-up members with `example.com` addresses. The tests run `deactivate --apply` against it, headless, in each installed browser. To watch it work, or to try a change by hand:
+
+```bash
+uv run slack-bulk-deactivate deactivate tests/users.csv --admin-url "file://$PWD/tests/mock-admin.html" --apply
+```
+
+On Windows, use a URL like `file:///C:/path/to/slack-bulk-deactivate/tests/mock-admin.html`. Each run starts with the page reset. If Slack's real page changes, update the mock to match it as well as the selectors in the code.
+
+### Releasing
+
+Releases are published to PyPI by [`.github/workflows/publish.yml`](.github/workflows/publish.yml) when a `v*` tag is pushed, using PyPI [trusted publishing](https://docs.pypi.org/trusted-publishers/), so no API token is stored. One-time setup: on PyPI, add a trusted publisher for this repository with workflow `publish.yml` and environment `pypi`; on GitHub, create an environment named `pypi`. Then, for each release:
+
+1. Bump `version` in `pyproject.toml` (e.g. `uv version --bump minor`) and commit.
+2. Tag and push: `git tag v0.2.0 && git push origin main v0.2.0`. The workflow refuses a tag that doesn't match the version.
 
 ## License
 
