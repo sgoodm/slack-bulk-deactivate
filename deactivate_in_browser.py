@@ -27,12 +27,16 @@ from __future__ import annotations
 import argparse
 import csv
 import sys
+import tomllib
 from datetime import datetime
 from pathlib import Path
 
 from playwright.sync_api import Page, TimeoutError as PWTimeout, sync_playwright
 
-OUT_DIR = Path(__file__).resolve().parent / "output"
+ROOT = Path(__file__).resolve().parent
+OUT_DIR = ROOT / "output"
+CONFIG = ROOT / "config.toml"
+CONFIG_KEYS = {"workspace", "admin_url", "browser", "profile_dir", "column", "out_dir"}
 
 SEARCH = '[data-qa="workspace-members__table-header-search_input"]'
 ROW = '[data-qa="workspace-members_table_data_table_row"]'
@@ -75,6 +79,22 @@ def read_emails(csv_path: Path, column: str) -> list[str]:
                 seen.add(email)
                 emails.append(email)
     return emails
+
+
+def load_config(path: Path, required: bool) -> dict:
+    """Settings from a TOML file, used as defaults that command-line options override."""
+    if not path.exists():
+        if required:
+            sys.exit(f"Config file {path} not found.")
+        return {}
+    try:
+        cfg = tomllib.loads(path.read_text())
+    except tomllib.TOMLDecodeError as e:
+        sys.exit(f"Couldn't read {path}: {e}")
+    unknown = set(cfg) - CONFIG_KEYS
+    if unknown:
+        sys.exit(f"Unknown setting(s) in {path}: {sorted(unknown)}. Known: {sorted(CONFIG_KEYS)}")
+    return {k: str(v) for k, v in cfg.items()}
 
 
 class Stop(Exception):
@@ -218,7 +238,13 @@ def main() -> None:
                    help="instead of opening a browser, attach to a Chrome already running with "
                         "--remote-debugging-port=<this port> and an admin tab open")
     p.add_argument("--out-dir", type=Path, default=OUT_DIR, help="where results CSVs go (default: output/)")
+    p.add_argument("--config", type=Path,
+                   help="settings file (default: config.toml next to this script, if it exists)")
+    pre, _ = p.parse_known_args()
+    p.set_defaults(**load_config(pre.config or CONFIG, required=pre.config is not None))
     args = p.parse_args()
+    if args.browser not in ("chrome", "firefox", "chromium"):
+        sys.exit(f"browser must be chrome, firefox or chromium, not '{args.browser}'")
 
     emails = read_emails(args.csv, args.column)
     if not emails:
@@ -226,6 +252,7 @@ def main() -> None:
     never = {e.strip().lower() for e in args.skip_email}
 
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    args.out_dir = args.out_dir.expanduser()
     args.out_dir.mkdir(parents=True, exist_ok=True)
     out_path = args.out_dir / f"{args.csv.stem}-results-{stamp}.csv"
     counts: dict[str, int] = {}
@@ -237,10 +264,10 @@ def main() -> None:
             page = find_admin_page(args.cdp_port, pw)
         else:
             if not (args.admin_url or args.workspace):
-                sys.exit("Give your workspace with -w/--workspace (or --admin-url, or --cdp-port).")
+                sys.exit("Give your workspace with -w/--workspace or in config.toml (or use --admin-url or --cdp-port).")
             url = args.admin_url or admin_url(args.workspace)
-            profile = args.profile_dir or (
-                Path.home() / ".local/share/slack-bulk-deactivate" / args.browser)
+            profile = (args.profile_dir or (
+                Path.home() / ".local/share/slack-bulk-deactivate" / args.browser)).expanduser()
             page, context = launch_admin_page(pw, args.browser, url, profile)
         mode = "APPLY" if args.apply else "DRY RUN"
         print(f"{mode}: {len(emails)} address(es), using {page.url}\n")

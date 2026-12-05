@@ -4,7 +4,8 @@ Deactivate a list of Slack members in one go, **for workspace admins and owners 
 
 Slack only lets you deactivate members through its API ([SCIM](https://api.slack.com/scim)) on the Business+ and Enterprise Grid plans. On other plans, the API answers `plus_teams_only`, and the only supported way is clicking through the admin page one person at a time ([Slack help: Deactivate a member's account](https://slack.com/help/articles/204475027)). This tool does those same clicks for you, from a CSV of email addresses, in a browser window it controls. You stay signed in as yourself, and it can only do what your admin role already allows.
 
-> **If you have SCIM, use it instead.** If your workspace is on Business+ or Enterprise Grid and an owner can install an app with the `admin` scope, Slack's [SCIM API](https://api.slack.com/scim) is the supported, faster route: one `DELETE /Users/{id}` call per person deactivates them. This repository's history has a small script that does exactly that (`git show ccf082b:deactivate_users.py`).
+> **If you have SCIM, use it instead.** If your workspace is on Business+ or Enterprise Grid and an owner can install an app with the `admin` scope, Slack's [SCIM API](https://api.slack.com/scim) is the supported, faster route: one `DELETE /Users/{id}` call per person deactivates them. This repository's history has a small script that does exactly that:
+> `git show "$(git rev-list -n 1 HEAD -- deactivate_users.py)^:deactivate_users.py"`
 
 ## What's here
 
@@ -12,6 +13,7 @@ Slack only lets you deactivate members through its API ([SCIM](https://api.slack
 |---|---|
 | `deactivate_in_browser.py` | Reads emails from a CSV and deactivates each one on the **Manage members** admin page: it filters to the email, checks that exactly one row matches, opens the row's Actions menu, chooses **Deactivate account** and confirms. |
 | `build_list.py` | Optional. Compares Slack's member export with a roster of people who *should* keep access (an HR report, staff list or class roster) and writes the active members who aren't on it. |
+| `config.example.toml` | Optional settings (workspace, browser, …) so you don't have to type them each time. |
 | `input/`, `output/` | Put your exports and lists in `input/`; results land in `output/`. Both are git-ignored because they contain people's names and emails. |
 
 ## Before you start
@@ -36,6 +38,17 @@ Then set up the browser you'll use. You only need one:
 - **Chrome:** nothing to install if Google Chrome is already on your computer.
 - **Firefox:** run `uv run playwright install firefox`. This downloads a copy of Firefox that the tool can control. It does not use or change the Firefox you browse with.
 - **Chromium** (Chrome's open-source base, if you don't have Chrome): run `uv run playwright install chromium`.
+
+### Optional: save your settings
+
+Copy `config.example.toml` to `config.toml` and set your workspace and browser:
+
+```toml
+workspace = "yourworkspace"
+browser = "firefox"
+```
+
+Then you can leave `-w` and `--browser` off every command below. Options you do type override the file. `config.toml` is git-ignored. Use `--config path/to/file.toml` to keep several, one per workspace for example.
 
 ## 1. Make the list of people to deactivate
 
@@ -120,6 +133,7 @@ Add `--browser firefox` to either command to use Firefox. A rerun is safe: anyon
 | `--profile-dir DIR` | Use a different browser profile folder. |
 | `--cdp-port PORT` | Attach to a Chrome you started yourself instead of opening one (see below). |
 | `--out-dir DIR` | Where results CSVs go (default `output/`). |
+| `--config FILE` | Settings file (default `config.toml`, if it exists). |
 
 ### Using a Chrome window you started yourself
 
@@ -165,4 +179,8 @@ Each run writes `output/<input name>-results-<date-time>.csv` with one row per a
 
 ## Privacy
 
-Member exports, rosters and results name real people. Keep them in `input/` and `output/`, which git ignores, and don't commit them anywhere else.
+Member exports, rosters and results name real people. Keep them in `input/` and `output/`, which git ignores, and don't commit them anywhere else. `config.toml` is ignored too.
+
+## License
+
+[GNU Affero General Public License v3.0 or later](LICENSE).

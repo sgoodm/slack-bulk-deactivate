@@ -8,3 +8,6 @@ output/*
 __pycache__/
 .venv/
 .env
+
+# Your settings: workspace name and paths
+config.toml
