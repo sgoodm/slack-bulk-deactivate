@@ -1,2 +1,10 @@
-*-results-*.csv
+# Member exports, rosters and results contain people's names and emails:
+# keep them out of the repository.
+input/*
+output/*
+!input/.gitkeep
+!output/.gitkeep
+
+__pycache__/
+.venv/
 .env

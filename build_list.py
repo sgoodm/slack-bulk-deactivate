@@ -1,11 +1,12 @@
 """Build slack-active-not-in-hierarchy.csv: active Slack members with no match in
-the management hierarchy report. Reads both exports from this directory.
+the management hierarchy report. Reads both exports from input/, writes to output/.
 
     python3 build_list.py
 """
 import csv, re, unicodedata, sys
 from pathlib import Path
-D = str(Path(__file__).resolve().parent) + "/"
+ROOT = Path(__file__).resolve().parent
+D = str(ROOT / "input") + "/"
 def norm(s):
     s=unicodedata.normalize("NFKD",s).encode("ascii","ignore").decode().lower()
     return re.sub(r"[^a-z ]"," ",s).split()
@@ -65,7 +66,7 @@ if exceptions_file.exists():
 manual_match = {}
 possible = {}
 exempt_status = {"Admin", "Owner", "Primary Owner"}
-out = D + "slack-active-not-in-hierarchy.csv"
+out = str(ROOT / "output" / "slack-active-not-in-hierarchy.csv")
 n = 0
 with open(out, "w", newline="") as f:
     w = csv.writer(f)

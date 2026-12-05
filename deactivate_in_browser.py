@@ -1,11 +1,7 @@
-# /// script
-# requires-python = ">=3.10"
-# dependencies = ["playwright>=1.45", "requests>=2.31"]
-# ///
 """Deactivate Slack accounts listed in a CSV by driving the admin page in your browser.
 
-For workspaces whose plan doesn't include the SCIM API (deactivate_users.py
-stops with "plus_teams_only"). It does what you would do by hand on the
+For workspaces whose plan doesn't include the SCIM API, where Slack answers
+"plus_teams_only". It does what you would do by hand on the
 Manage members page, one person at a time: filter by email, check the row,
 open its Actions menu, choose "Deactivate account", and confirm.
 
@@ -24,7 +20,7 @@ Sign in to Slack in that window, open https://<workspace>.slack.com/admin
 Each person is checked before anything is clicked: exactly one row must have
 that exact email, and owners and already-deactivated accounts are skipped.
 The run stops at the first screen it doesn't recognise. Every run writes a
-results CSV next to the input, and a rerun skips people already deactivated.
+results CSV to output/, and a rerun skips people already deactivated.
 """
 
 from __future__ import annotations
@@ -37,7 +33,7 @@ from pathlib import Path
 
 from playwright.sync_api import Page, TimeoutError as PWTimeout, sync_playwright
 
-from deactivate_users import read_emails
+OUT_DIR = Path(__file__).resolve().parent / "output"
 
 SEARCH = '[data-qa="workspace-members__table-header-search_input"]'
 ROW = '[data-qa="workspace-members_table_data_table_row"]'
@@ -63,6 +59,23 @@ ROWS_JS = """
   return Object.values(members);
 }
 """
+
+
+def read_emails(csv_path: Path, column: str) -> list[str]:
+    """Unique, lower-cased addresses from one column of a CSV, in file order."""
+    with csv_path.open(newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        fields = {name.strip().lower(): name for name in (reader.fieldnames or [])}
+        if column.lower() not in fields:
+            sys.exit(f"Column '{column}' not found. Columns are: {reader.fieldnames}")
+        key = fields[column.lower()]
+        seen, emails = set(), []
+        for row in reader:
+            email = (row.get(key) or "").strip().lower()
+            if email and email not in seen:
+                seen.add(email)
+                emails.append(email)
+    return emails
 
 
 class Stop(Exception):
@@ -149,6 +162,7 @@ def main() -> None:
     p.add_argument("--limit", type=int, help="stop after this many deactivations")
     p.add_argument("--skip-email", action="append", default=[], help="never touch this address (repeatable)")
     p.add_argument("--port", type=int, default=9222, help="Chrome's remote debugging port")
+    p.add_argument("--out-dir", type=Path, default=OUT_DIR, help="where results CSVs go (default: output/)")
     args = p.parse_args()
 
     emails = read_emails(args.csv, args.column)
@@ -157,7 +171,8 @@ def main() -> None:
     never = {e.strip().lower() for e in args.skip_email}
 
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    out_path = args.csv.with_name(f"{args.csv.stem}-browser-results-{stamp}.csv")
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = args.out_dir / f"{args.csv.stem}-results-{stamp}.csv"
     counts: dict[str, int] = {}
     done = 0
 
