@@ -194,14 +194,14 @@ def deactivate(page: Page, member: dict, confirm_each: bool) -> bool:
         page.wait_for_selector(DEACTIVATE_ITEM, timeout=5000)
     except PWTimeout:
         page.keyboard.press("Escape")
-        raise Stop("the Actions menu had no 'Deactivate account' item")
+        raise Stop("the Actions menu had no 'Deactivate account' item") from None
     page.locator(DEACTIVATE_ITEM).click()
 
     try:
         dialog = page.locator('[role="dialog"]').last
         dialog.wait_for(timeout=5000)
     except PWTimeout:
-        raise Stop("no confirmation dialog appeared after choosing 'Deactivate account'")
+        raise Stop("no confirmation dialog appeared after choosing 'Deactivate account'") from None
     text = " ".join(dialog.inner_text().split())
     go = dialog.locator("button").filter(has_text="Deactivate")
     if go.count() != 1:
@@ -273,7 +273,8 @@ def main() -> None:
         mode = "APPLY" if args.apply else "DRY RUN"
         print(f"{mode}: {len(emails)} address(es), using {page.url}\n")
         if args.apply and not args.confirm_each:
-            answer = input(f"Deactivate up to {args.limit or len(emails)} account(s) without asking each time? Type 'yes': ")
+            n = args.limit or len(emails)
+            answer = input(f"Deactivate up to {n} account(s) without asking each time? Type 'yes': ")
             if answer.strip().lower() != "yes":
                 sys.exit("Aborted; nothing changed.")
 
