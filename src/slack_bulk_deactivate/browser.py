@@ -147,6 +147,13 @@ def launch_admin_page(pw, browser: str, url: str, profile: Path, headless: bool 
 
     page = context.pages[0] if context.pages else context.new_page()
     page.goto(url)
+    # Slack's admin page is a single-page app: the members table appears a
+    # while after the page loads. Wait for it before deciding the user still
+    # has to sign in.
+    try:
+        page.locator(SEARCH).first.wait_for(timeout=30_000)
+    except PWTimeout:
+        pass
     while True:
         ready = [pg for pg in context.pages if pg.locator(SEARCH).count()]
         if ready:

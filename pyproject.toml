@@ -1,6 +1,6 @@
 [project]
 name = "slack-bulk-deactivate"
-version = "0.1.0"
+version = "0.1.1"
 description = "Bulk-deactivate Slack members from a CSV by driving the admin page in your browser, for plans without SCIM"
 readme = "README.md"
 license = "AGPL-3.0-or-later"

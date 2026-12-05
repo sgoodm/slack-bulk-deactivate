@@ -1,8 +1,9 @@
 <!doctype html><meta charset="utf-8"><title>Mock Manage members</title>
 <!-- A stand-in for Slack's Manage members page, with the same data-qa
-     attributes deactivate_in_browser.py looks for. For testing changes to
+     attributes slack_bulk_deactivate/browser.py looks for. Like Slack's page,
+     the table appears a moment after the page loads. For testing changes to
      the script without a real workspace; see README.md. Reload to reset. -->
-<input data-qa="workspace-members__table-header-search_input" placeholder="Search">
+<div id="app">Loading…</div>
 <table id="t"></table><div id="overlay"></div>
 <script>
 const members=[
@@ -12,7 +13,7 @@ const members=[
  {id:"U4",display_name:"Carl Dup",email:"carl@example.com",account_type:"Member",account_status:"Active"},
  {id:"U5",display_name:"Carl Dup 2",email:"carl@example.com",account_type:"Member",account_status:"Active"},
 ];
-const box=document.querySelector('input');
+let box;
 const cell=(col,txt)=>`<td data-qa="workspace-members_table_data_table_cell" data-qa-column="workspace-members_table_${col}">${txt}</td>`;
 function render(){
   const q=box.value.trim().toLowerCase();
@@ -25,10 +26,16 @@ function render(){
   if(!shown.length) h=`<tr data-qa="workspace-members_table_data_table_row" data-qa-id="undefined"><td>No results</td></tr>`;
   document.getElementById('t').innerHTML=h;
 }
-let timer; box.addEventListener('input',()=>{clearTimeout(timer);document.getElementById('t').innerHTML="";timer=setTimeout(render,300)});
+let timer;
 function menu(id){document.getElementById('overlay').innerHTML=`<div role="menu"><button data-qa="ws-members-action_deactivate" onclick="dialog('${id}')">Deactivate account</button></div>`}
 function dialog(id){const m=members.find(x=>x.id===id);document.getElementById('overlay').innerHTML=`<div role="dialog"><p>Deactivate ${m.display_name}?</p><button onclick="closeD()">Cancel</button><button onclick="doIt('${id}')">Deactivate</button></div>`}
 function closeD(){document.getElementById('overlay').innerHTML=""}
 function doIt(id){setTimeout(()=>{members.find(x=>x.id===id).account_status="Deactivated";closeD();render()},400)}
-render();
+// Render the search box and table late, as Slack's single-page app does.
+setTimeout(()=>{
+  document.getElementById('app').innerHTML='<input data-qa="workspace-members__table-header-search_input" placeholder="Search">';
+  box=document.querySelector('input');
+  box.addEventListener('input',()=>{clearTimeout(timer);document.getElementById('t').innerHTML="";timer=setTimeout(render,300)});
+  render();
+},1500);
 </script>
