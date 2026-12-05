@@ -246,6 +246,9 @@ def main() -> None:
     if args.browser not in ("chrome", "firefox", "chromium"):
         sys.exit(f"browser must be chrome, firefox or chromium, not '{args.browser}'")
 
+    if not (args.cdp_port or args.admin_url or args.workspace):
+        sys.exit("Give your workspace with -w/--workspace or in config.toml (or use --admin-url or --cdp-port).")
+
     emails = read_emails(args.csv, args.column)
     if not emails:
         sys.exit("No email addresses found in the CSV.")
@@ -263,8 +266,6 @@ def main() -> None:
         if args.cdp_port:
             page = find_admin_page(args.cdp_port, pw)
         else:
-            if not (args.admin_url or args.workspace):
-                sys.exit("Give your workspace with -w/--workspace or in config.toml (or use --admin-url or --cdp-port).")
             url = args.admin_url or admin_url(args.workspace)
             profile = (args.profile_dir or (
                 Path.home() / ".local/share/slack-bulk-deactivate" / args.browser)).expanduser()
