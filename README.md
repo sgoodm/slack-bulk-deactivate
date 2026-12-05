@@ -7,6 +7,8 @@ Slack only lets you deactivate members through its API ([SCIM](https://api.slack
 > **If you have SCIM, use it instead.** If your workspace is on Business+ or Enterprise Grid and an owner can install an app with the `admin` scope, Slack's [SCIM API](https://api.slack.com/scim) is the supported, faster route: one `DELETE /Users/{id}` call per person deactivates them. This repository's history has a small script that does exactly that:
 > `git show "$(git rev-list -n 1 HEAD -- deactivate_users.py)^:deactivate_users.py"`
 
+> **Unofficial.** This project isn't affiliated with or endorsed by Slack. It works by reading and clicking Slack's admin page, which Slack can change at any time, so it may stop working until it's updated. Use it at your own risk, and always start with a dry run.
+
 ## What's here
 
 | File | What it does |
@@ -14,6 +16,7 @@ Slack only lets you deactivate members through its API ([SCIM](https://api.slack
 | `deactivate_in_browser.py` | Reads emails from a CSV and deactivates each one on the **Manage members** admin page: it filters to the email, checks that exactly one row matches, opens the row's Actions menu, chooses **Deactivate account** and confirms. |
 | `build_list.py` | Optional. Compares Slack's member export with a roster of people who *should* keep access (an HR report, staff list or class roster) and writes the active members who aren't on it. |
 | `config.example.toml` | Optional settings (workspace, browser, …) so you don't have to type them each time. |
+| `tests/` | A mock Manage members page and sample CSV, for testing changes without a real workspace. |
 | `input/`, `output/` | Put your exports and lists in `input/`; results land in `output/`. Both are git-ignored because they contain people's names and emails. |
 
 ## Before you start
@@ -174,8 +177,19 @@ Each run writes `output/<input name>-results-<date-time>.csv` with one row per a
 
 - **"The admin tab isn't showing Manage members"** or it keeps asking you to sign in: make sure the window shows the members table, not a sign-in page or another admin section. On Enterprise Grid, pass the exact members-page URL with `--admin-url`.
 - **"Couldn't start chrome"**: Google Chrome isn't installed where Playwright looks. Use `--browser chromium` after `uv run playwright install chromium`, or use Firefox.
-- **It stops with "expected one Actions button…", "no confirmation dialog appeared…" or similar**: Slack's admin page has probably changed. Nothing after that person was attempted. The page details the tool relies on are near the top of `deactivate_in_browser.py` (`SEARCH`, `ROW`, `CELL`, `ACTIONS`, `DEACTIVATE_ITEM`). Issues and fixes are welcome.
+- **It stops with "expected one Actions button…", "no confirmation dialog appeared…" or similar**: Slack's admin page has probably changed. Nothing after that person was attempted. The page details the tool relies on are near the top of `deactivate_in_browser.py` (`SEARCH`, `ROW`, `CELL`, `ACTIONS`, `DEACTIVATE_ITEM`). Issues and fixes are welcome; see [Testing changes without Slack](#testing-changes-without-slack).
 - **A person shows as `not_found` but is active**: their Slack email differs from the one in your CSV (an alias, for example). Look them up on the admin page.
+
+## Testing changes without Slack
+
+`tests/mock-admin.html` is a stand-in for the Manage members page. It has the same page details the script looks for, plus an owner, a duplicate email and a slow confirmation, and it holds made-up members with `example.com` addresses. Point the script at it to try a change safely:
+
+```bash
+uv run deactivate_in_browser.py tests/users.csv --admin-url "file://$PWD/tests/mock-admin.html"
+uv run deactivate_in_browser.py tests/users.csv --admin-url "file://$PWD/tests/mock-admin.html" --apply --browser firefox
+```
+
+On Windows, use a URL like `file:///C:/path/to/slack-bulk-deactivate/tests/mock-admin.html`. Each run starts with the page reset. If Slack's real page changes, update the mock to match it as well as the selectors in the script.
 
 ## Privacy
 

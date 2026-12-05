@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><title>Mock Manage members</title>
+<!-- A stand-in for Slack's Manage members page, with the same data-qa
+     attributes deactivate_in_browser.py looks for. For testing changes to
+     the script without a real workspace; see README.md. Reload to reset. -->
+<input data-qa="workspace-members__table-header-search_input" placeholder="Search">
+<table id="t"></table><div id="overlay"></div>
+<script>
+const members=[
+ {id:"U1",display_name:"Alice Active",email:"alice@example.com",account_type:"Member",account_status:"Active"},
+ {id:"U2",display_name:"Bob Guest",email:"bob@example.com",account_type:"Single-Channel Guest",account_status:"Active"},
+ {id:"U3",display_name:"Olive Owner",email:"olive@example.com",account_type:"Workspace Owner",account_status:"Active"},
+ {id:"U4",display_name:"Carl Dup",email:"carl@example.com",account_type:"Member",account_status:"Active"},
+ {id:"U5",display_name:"Carl Dup 2",email:"carl@example.com",account_type:"Member",account_status:"Active"},
+];
+const box=document.querySelector('input');
+const cell=(col,txt)=>`<td data-qa="workspace-members_table_data_table_cell" data-qa-column="workspace-members_table_${col}">${txt}</td>`;
+function render(){
+  const q=box.value.trim().toLowerCase();
+  const shown=members.filter(m=>m.account_status!=="Deactivated"&&(!q||m.email.includes(q)||m.display_name.toLowerCase().includes(q)));
+  let h="";
+  for(const m of shown){
+    h+=`<tr data-qa="workspace-members_table_data_table_row" data-qa-id="${m.id}">${cell("display_name",m.display_name)}<td><button data-qa="table_row_actions_button" onclick="menu('${m.id}')">⋯</button></td></tr>`;
+    h+=`<tr data-qa="workspace-members_table_data_table_row" data-qa-id="${m.id}">${cell("email",m.email)}${cell("account_type",m.account_type)}${cell("account_status",m.account_status)}</tr>`;
+  }
+  if(!shown.length) h=`<tr data-qa="workspace-members_table_data_table_row" data-qa-id="undefined"><td>No results</td></tr>`;
+  document.getElementById('t').innerHTML=h;
+}
+let timer; box.addEventListener('input',()=>{clearTimeout(timer);document.getElementById('t').innerHTML="";timer=setTimeout(render,300)});
+function menu(id){document.getElementById('overlay').innerHTML=`<div role="menu"><button data-qa="ws-members-action_deactivate" onclick="dialog('${id}')">Deactivate account</button></div>`}
+function dialog(id){const m=members.find(x=>x.id===id);document.getElementById('overlay').innerHTML=`<div role="dialog"><p>Deactivate ${m.display_name}?</p><button onclick="closeD()">Cancel</button><button onclick="doIt('${id}')">Deactivate</button></div>`}
+function closeD(){document.getElementById('overlay').innerHTML=""}
+function doIt(id){setTimeout(()=>{members.find(x=>x.id===id).account_status="Deactivated";closeD();render()},400)}
+render();
+</script>
