@@ -5,17 +5,16 @@ For workspaces whose plan doesn't include the SCIM API, where Slack answers
 Manage members page, one person at a time: filter by email, check the row,
 open its Actions menu, choose "Deactivate account", and confirm.
 
-Setup, once per session:
+The script opens its own browser window (Chrome by default, or Firefox) with
+a separate profile kept between runs, so you sign in to Slack once:
 
-    # Chrome only allows this with a profile other than your normal one
-    google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.config/chrome-slack-admin"
+    uv run deactivate_in_browser.py input/users.csv -w myworkspace                    # dry run
+    uv run deactivate_in_browser.py input/users.csv -w myworkspace --apply --confirm-each --limit 2
+    uv run deactivate_in_browser.py input/users.csv -w myworkspace --apply            # the rest
+    uv run deactivate_in_browser.py input/users.csv -w myworkspace --browser firefox  # Firefox instead
 
-Sign in to Slack in that window, open https://<workspace>.slack.com/admin
-(Manage members), and clear any filters there. Then:
-
-    uv run deactivate_in_browser.py users.csv                      # dry run: find each row, change nothing
-    uv run deactivate_in_browser.py users.csv --apply --confirm-each --limit 2
-    uv run deactivate_in_browser.py users.csv --apply              # the rest, no prompts
+Or attach to a Chrome you started yourself with --remote-debugging-port, and
+an admin tab already open, with --cdp-port 9222. See README.md.
 
 Each person is checked before anything is clicked: exactly one row must have
 that exact email, and owners and already-deactivated accounts are skipped.
@@ -82,11 +81,58 @@ class Stop(Exception):
     """Something on the page wasn't as expected; stop the whole run."""
 
 
+def admin_url(workspace: str) -> str:
+    """'myteam', 'myteam.slack.com' or a full URL -> the Manage members URL."""
+    w = workspace.strip().removeprefix("https://").removeprefix("http://").split("/")[0]
+    w = w.removesuffix(".slack.com")
+    return f"https://{w}.slack.com/admin"
+
+
+def launch_admin_page(pw, browser: str, url: str, profile: Path):
+    """Open the admin page in a browser window this script controls.
+
+    Uses a dedicated, persistent profile, so a Slack sign-in survives between
+    runs and your everyday browser profile is never touched.
+    """
+    profile.mkdir(parents=True, exist_ok=True)
+    opts = dict(headless=False, no_viewport=True)
+    try:
+        if browser == "firefox":
+            context = pw.firefox.launch_persistent_context(str(profile), **opts)
+        elif browser == "chrome":
+            context = pw.chromium.launch_persistent_context(str(profile), channel="chrome", **opts)
+        else:
+            context = pw.chromium.launch_persistent_context(str(profile), **opts)
+    except Exception as e:
+        first = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
+        hint = {"firefox": "uv run playwright install firefox",
+                "chromium": "uv run playwright install chromium"}.get(
+            browser, "install Google Chrome, or use --browser chromium")
+        sys.exit(f"Couldn't start {browser}: {first}\nTry: {hint}")
+
+    page = context.pages[0] if context.pages else context.new_page()
+    page.goto(url)
+    while True:
+        ready = [pg for pg in context.pages if pg.locator(SEARCH).count()]
+        if ready:
+            page = ready[0]
+            break
+        try:
+            input(f"\nIn the {browser} window, sign in to Slack and open Manage members\n"
+                  f"({url}), then press Enter here. Ctrl+C to quit. ")
+        except (KeyboardInterrupt, EOFError):
+            context.close()
+            sys.exit("\nAborted; nothing changed.")
+    page.bring_to_front()
+    return page, context
+
+
 def find_admin_page(port: int, p) -> Page:
+    """Attach to a Chrome started with --remote-debugging-port and find its admin tab."""
     try:
         browser = p.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
     except Exception:
-        sys.exit(f"Couldn't reach Chrome on port {port}. Start it as shown in --help.")
+        sys.exit(f"Couldn't reach Chrome on port {port}. Start it as shown in README.md.")
     pages = [pg for c in browser.contexts for pg in c.pages if ".slack.com/admin" in pg.url]
     if not pages:
         sys.exit("No Slack admin tab found. Open https://<workspace>.slack.com/admin in that Chrome.")
@@ -161,7 +207,16 @@ def main() -> None:
     p.add_argument("--confirm-each", action="store_true", help="show each dialog and ask before confirming")
     p.add_argument("--limit", type=int, help="stop after this many deactivations")
     p.add_argument("--skip-email", action="append", default=[], help="never touch this address (repeatable)")
-    p.add_argument("--port", type=int, default=9222, help="Chrome's remote debugging port")
+    p.add_argument("-w", "--workspace", help="workspace name or URL, e.g. myteam or myteam.slack.com")
+    p.add_argument("--admin-url", help="full URL of the Manage members page, if it isn't "
+                   "https://<workspace>.slack.com/admin (Enterprise Grid, for example)")
+    p.add_argument("--browser", choices=["chrome", "firefox", "chromium"], default="chrome",
+                   help="browser to open (default: chrome, your installed Google Chrome)")
+    p.add_argument("--profile-dir", type=Path,
+                   help="browser profile to use (default: ~/.local/share/slack-bulk-deactivate/<browser>)")
+    p.add_argument("--cdp-port", type=int,
+                   help="instead of opening a browser, attach to a Chrome already running with "
+                        "--remote-debugging-port=<this port> and an admin tab open")
     p.add_argument("--out-dir", type=Path, default=OUT_DIR, help="where results CSVs go (default: output/)")
     args = p.parse_args()
 
@@ -177,7 +232,16 @@ def main() -> None:
     done = 0
 
     with sync_playwright() as pw, out_path.open("w", newline="") as out:
-        page = find_admin_page(args.port, pw)
+        context = None
+        if args.cdp_port:
+            page = find_admin_page(args.cdp_port, pw)
+        else:
+            if not (args.admin_url or args.workspace):
+                sys.exit("Give your workspace with -w/--workspace (or --admin-url, or --cdp-port).")
+            url = args.admin_url or admin_url(args.workspace)
+            profile = args.profile_dir or (
+                Path.home() / ".local/share/slack-bulk-deactivate" / args.browser)
+            page, context = launch_admin_page(pw, args.browser, url, profile)
         mode = "APPLY" if args.apply else "DRY RUN"
         print(f"{mode}: {len(emails)} address(es), using {page.url}\n")
         if args.apply and not args.confirm_each:
@@ -249,6 +313,8 @@ def main() -> None:
                 page.locator(SEARCH).fill("")
             except Exception:
                 pass
+            if context is not None:
+                context.close()
 
     print("\nSummary:")
     for status, n in sorted(counts.items()):
