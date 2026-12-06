@@ -21,4 +21,9 @@ jobs:
       - run: uv run ruff format --check .
       - name: Install browsers for the mock-page tests
         run: uv run playwright install --with-deps chromium firefox
-      - run: uv run pytest -v
+      - run: uv run pytest -v --cov --cov-report=term --cov-report=lcov
+      - name: Upload coverage to Coveralls
+        if: matrix.python == '3.14'
+        uses: coverallsapp/github-action@v2
+        with:
+          file: coverage.lcov

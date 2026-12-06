@@ -35,7 +35,7 @@ Issues = "https://github.com/sgoodm/slack-bulk-deactivate/issues"
 slack-bulk-deactivate = "slack_bulk_deactivate.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6"]
 
 [build-system]
 requires = ["hatchling>=1.27"]
@@ -50,3 +50,6 @@ select = ["E", "F", "W", "B", "UP", "I"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["slack_bulk_deactivate"]

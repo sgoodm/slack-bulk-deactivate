@@ -18,3 +18,8 @@ __pycache__/
 .ruff_cache/
 dist/
 .env
+
+# coverage output
+.coverage
+coverage.lcov
+htmlcov/

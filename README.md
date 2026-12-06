@@ -1,5 +1,10 @@
 # slack-bulk-deactivate
 
+[![PyPI](https://img.shields.io/pypi/v/slack-bulk-deactivate)](https://pypi.org/project/slack-bulk-deactivate/)
+[![CI](https://github.com/sgoodm/slack-bulk-deactivate/actions/workflows/ci.yml/badge.svg)](https://github.com/sgoodm/slack-bulk-deactivate/actions/workflows/ci.yml)
+[![Coverage Status](https://coveralls.io/repos/github/sgoodm/slack-bulk-deactivate/badge.svg?branch=main)](https://coveralls.io/github/sgoodm/slack-bulk-deactivate?branch=main)
+[![Downloads](https://static.pepy.tech/personalized-badge/slack-bulk-deactivate?period=total&units=international_system&left_color=lightgrey&right_color=brightgreen&left_text=Downloads)](https://pepy.tech/project/slack-bulk-deactivate)
+
 Deactivate a list of Slack members in one go, **for workspace admins and owners whose Slack plan doesn't give them API access to do it in bulk**.
 
 Slack only lets you deactivate members through its API ([SCIM](https://api.slack.com/scim)) on the Business+ and Enterprise Grid plans. On other plans, the API answers `plus_teams_only`, and the only supported way is clicking through the admin page one person at a time ([Slack help: Deactivate a member's account](https://slack.com/help/articles/204475027)). This tool does those same clicks for you, from a CSV of email addresses, in a browser window it controls. You stay signed in as yourself, and it can only do what your admin role already allows.
@@ -18,7 +23,7 @@ Slack only lets you deactivate members through its API ([SCIM](https://api.slack
 
 ## Install
 
-It needs Python 3.11 or newer. The easiest way is with [uv](https://docs.astral.sh/uv/getting-started/installation/) or [pipx](https://pipx.pypa.io/), which install it as a command in its own environment:
+It's on PyPI as [`slack-bulk-deactivate`](https://pypi.org/project/slack-bulk-deactivate/) and needs Python 3.11 or newer. The easiest way is with [uv](https://docs.astral.sh/uv/getting-started/installation/) or [pipx](https://pipx.pypa.io/), which install it as a command in its own environment:
 
 ```bash
 uv tool install slack-bulk-deactivate      # or: pipx install slack-bulk-deactivate
